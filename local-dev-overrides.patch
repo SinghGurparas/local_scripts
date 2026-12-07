@@ -1,0 +1,108 @@
+diff --git a/src/app.js b/src/app.js
+index daaab0a..043dd5e 100644
+--- a/src/app.js
++++ b/src/app.js
+@@ -31,6 +31,9 @@ async function main() {
+       await initConfig();
+       await initRequestLogging();
+       await initRedis();
++    } else if (ApiConfig.AWS?.KMS?.ACCESS_KEY_ID && ApiConfig.AWS?.S3?.BUCKET) {
++      const { FileUploader } = await import('./integrations/fileUploader.js');
++      await FileUploader.init();
+     }
+ 
+     if (Object.keys(ApiConfig.RABBITMQ)?.length > 0) {
+@@ -57,7 +60,7 @@ async function main() {
+           serviceUrl: process.env.MR_DASHBOARD_URL,
+           healthMonitorUrl: process.env.HEALTH_MONITOR_URL,
+         })
+-        .catch(error => {
++        .catch((error) => {
+           Sentry.captureException(error);
+           console.error('⚠️ HEALTH CHECK ERROR: ➟ ', error);
+         });
+@@ -84,10 +87,11 @@ async function main() {
+       startAutoDeclineCron();
+     }
+ 
+-    app.listen(PORT, err => {
++    app.listen(PORT, (err) => {
+       if (err) {
+         Sentry.captureException(err);
+         console.error('⚠️ SERVER ERROR: ➟ ', err);
++        process.stderr.write(`\n❌ [Server Listen Error] Failed to bind to port ${PORT}: ${err?.stack || err?.message || err}\n\n`);
+         throw err;
+       }
+       console.log(`🚀 Server is listening at port ${PORT} 🚀 \n`);
+@@ -95,6 +99,7 @@ async function main() {
+   } catch (err) {
+     Sentry.captureException(err);
+     console.error(err, `Unable to start ${SERVICE_NAME} service: ${err}`);
++    process.stderr.write(`\n❌ [Startup Error] Unable to start ${SERVICE_NAME} service: ${err?.stack || err?.message || err}\n⚠️ Process exiting in 1.5s.\n\n`);
+     setTimeout(() => {
+       process.exit(2);
+     }, 1500);
+diff --git a/src/config/api.js b/src/config/api.js
+index 3410ca1..17c07a0 100644
+--- a/src/config/api.js
++++ b/src/config/api.js
+@@ -181,7 +181,7 @@ API[process.env.ENV].POS_TRANSACTION = {
+ API[process.env.ENV].READER = {
+   URL: process.env.READER_URL,
+   ENDPOINTS: {
+-    GET_TRADELINE: applicationId => {
++    GET_TRADELINE: (applicationId) => {
+       return `/reader/internal/application/${applicationId}/tradelines`;
+     },
+     GET_CUSTOMER_REPORT: (applicationId, customerId) => {
+@@ -189,10 +189,10 @@ API[process.env.ENV].READER = {
+     },
+     READER_NOTIFY: '/reader/internal/event/process',
+     GET_EVENT_DATA: '/reader/internal/event/data',
+-    GET_AGGREGATOR_DATA: merchant_id => {
++    GET_AGGREGATOR_DATA: (merchant_id) => {
+       return `/reader/internal/merchant/${merchant_id}`;
+     },
+-    GET_SALES_PERSON_DATA: applicationId => {
++    GET_SALES_PERSON_DATA: (applicationId) => {
+       return `/reader/mrd/application/${applicationId}/sales_person`;
+     },
+   },
+@@ -225,6 +225,12 @@ API[process.env.ENV].MR_DASHBOARD = {
+ API[process.env.ENV].AWS = {
+   KMS: {
+     REGION: process.env.AWS_REGION,
++    ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
++    ACCESS_KEY_SECRET: process.env.AWS_SECRET_ACCESS_KEY,
++  },
++  S3: {
++    BUCKET: process.env.AWS_S3_BUCKET_NAME,
++    FOLDER: process.env.AWS_S3_DOCUMENT_FOLDER,
+   },
+ };
+ API[process.env.ENV].POS_MERCHANTSIMULATION = {
+@@ -433,19 +439,19 @@ API[process.env.ENV].ALLOW_CUSTOMER_FUNDING_OVERRIDE_BEFORE_COC_COMPLETION = tru
+ API[process.env.ENV].CURRENCY = 'USD';
+ 
+ API[process.env.ENV].STATUS_MAPPING_ON_BASIS_USER = {
+-  '1050': {
++  1050: {
+     MERCHANT: { status: 'SOFT_PENDING' },
+   },
+-  '1070': {
++  1070: {
+     MERCHANT: { status: 'SOFT_PENDING' },
+   },
+-  '1100': {
++  1100: {
+     MERCHANT: { status: 'SOFT_PENDING' },
+   },
+-  '1200': {
++  1200: {
+     MERCHANT: { status: 'SOFT_PENDING' },
+   },
+-  '2100': {
++  2100: {
+     MERCHANT: { status: 'SOFT_PENDING' },
+   },
+ };
